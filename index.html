@@ -188,12 +188,12 @@ footer{border-top:1px solid var(--line);padding:26px 0;color:var(--muted);font-s
 
 <section id="contact"><div class="wrap rv">
 <h2>Contattami</h2>
-<p class="sub">Apri un ticket qui sul sito oppure scrivimi su Discord.</p>
+<p class="sub">Apri un ticket e ti rispondo qui sul sito, oppure scrivimi su Discord.</p>
 <div class="cgrid">
 <div class="tilt cbox"><h3>Discord</h3><p>Il modo più veloce per scrivermi.</p><button class="copy" id="copy" type="button">Discord: errorjsx · clicca per copiare</button></div>
 <div class="tilt cbox"><h3>Apri un ticket</h3>
 <input id="tn" placeholder="Il tuo nome" maxlength="40" aria-label="Il tuo nome"><input id="ts" placeholder="Oggetto" maxlength="80" aria-label="Oggetto"><textarea id="tm2" placeholder="Descrivi cosa ti serve" maxlength="800" aria-label="Messaggio"></textarea>
-<button class="btn p" id="tsend" type="button" disabled>Invia ticket</button><p class="note" id="tstat"></p>
+<button class="btn p" id="tsend" type="button" disabled>Invia ticket</button><p class="note" id="tstat"></p><p class="note">Il ticket resta collegato a questo browser: per rivedere la risposta riapri il sito dallo stesso dispositivo.</p>
 <div id="tmine"></div></div>
 </div>
 <div class="tilt admin" id="adm" hidden><h3>Pannello admin · ticket ricevuti</h3><div id="alist"></div></div>
@@ -204,7 +204,7 @@ footer{border-top:1px solid var(--line);padding:26px 0;color:var(--muted);font-s
 <div class="pbody"><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Posizione del brano"><div class="tm"><span id="tc">0:00</span><span id="td">-:--</span></div>
 <div class="vl"><button class="pm" id="mute" type="button" aria-label="Muto"></button><input type="range" id="vol" min="0" max="100" value="50" aria-label="Volume"><span id="vv">50</span></div></div>
 </div>
-<footer>© ErrorJSX · Scripter &amp; Project Manager · Discord: <b style="color:#fff">errorjsx</b></footer>
+<footer>© ErrorJSX · Scripter &amp; Project Manager · Discord: <b style="color:#fff">errorjsx</b> · <a href="#" id="alogin" style="text-decoration:underline">Admin</a></footer>
 
 <script>
 (function(){
@@ -287,42 +287,71 @@ if(!reduce)requestAnimationFrame(draw)}
 draw();
 })();
 </script>
-<script>
-(function(){
-function $(i){return document.getElementById(i)}
-function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
-var st=$('tstat'),db=null,uid=null,owner=false,all=[];
-function note(m){st.textContent=m}
-function fmt(n){return new Date(n).toLocaleString('it-IT',{dateStyle:'short',timeStyle:'short'})}
-function off(){note("I ticket funzionano solo con l’account Claude abilitato. Per ora scrivimi su Discord: errorjsx.");$('tsend').disabled=true}
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInAnonymously,signInWithPopup,GoogleAuthProvider,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getFirestore,collection,addDoc,doc,updateDoc,arrayUnion,onSnapshot,query,where,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+/* ===== DA COMPILARE (vedi SETUP.md) ===== */
+const firebaseConfig={apiKey:"AIzaSyA4UElCf-ns6JfYxyFHNTTmZgjsfnyD58A",authDomain:"errorjsx-portfolio.firebaseapp.com",projectId:"errorjsx-portfolio",storageBucket:"errorjsx-portfolio.firebasestorage.app",messagingSenderId:"120971355274",appId:"1:120971355274:web:98cb7b716c757cc017f973"};
+const ADMIN_EMAIL="rizzo9662@gmail.com"; /* la stessa email che metti in firestore.rules */
+/* ======================================== */
+
+const $=i=>document.getElementById(i);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const st=$('tstat'),note=m=>{st.textContent=m};
+const ms=t=>t.createdAt&&t.createdAt.toMillis?t.createdAt.toMillis():Date.now();
+const fmt=n=>new Date(n).toLocaleString('it-IT',{dateStyle:'short',timeStyle:'short'});
+function off(m){note(m||"I ticket non sono ancora attivi. Per ora scrivimi su Discord: errorjsx.");$('tsend').disabled=true}
+
+if(firebaseConfig.apiKey.indexOf('INCOLLA')===0){off()}
+else{
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+let uid=null,admin=false,all=[],unsub=null;
+
 function card(t,adm){
-var c=el('div','tk'),h=el('div','tkh');h.appendChild(el('b','',t.subject||'(senza oggetto)'));h.appendChild(el('span','badge '+(t.status==='chiuso'?'cl':''),t.status||'aperto'));c.appendChild(h);
-c.appendChild(el('small','',(adm?(t.name||'Anonimo')+' · ':'')+fmt(t.createdAt)));c.appendChild(el('p','',t.message));
-(t.replies||[]).forEach(function(r){var m=el('div','rp '+(r.from==='admin'?'ad':''));m.appendChild(el('small','',(r.from==='admin'?'ErrorJSX':(t.name||'Tu'))+' · '+fmt(r.at)));m.appendChild(el('p','',r.text));c.appendChild(m)});
-if(t.status!=='chiuso'||adm){var row=el('div','rrow'),inp=el('input');inp.placeholder=adm?'Rispondi al ticket…':'Scrivi un messaggio…';inp.maxLength=500;
-var b=el('button','btn',adm?'Rispondi':'Invia');
-b.onclick=function(){var v=inp.value.trim();if(!v)return;b.disabled=true;
-db.doc('tickets/'+t.id).update({replies:(t.replies||[]).concat([{from:adm?'admin':'user',text:v,at:Date.now()}])}).catch(function(){note('Invio non riuscito.')}).then(function(){b.disabled=false})};
+const c=el('div','tk'),h=el('div','tkh');
+h.appendChild(el('b','',t.subject||'(senza oggetto)'));h.appendChild(el('span','badge '+(t.status==='chiuso'?'cl':''),t.status||'aperto'));c.appendChild(h);
+c.appendChild(el('small','',(adm?(t.name||'Anonimo')+' · ':'')+fmt(ms(t))));c.appendChild(el('p','',t.message));
+(t.replies||[]).forEach(r=>{const m=el('div','rp '+(r.from==='admin'?'ad':''));m.appendChild(el('small','',(r.from==='admin'?'ErrorJSX':(t.name||'Tu'))+' · '+fmt(r.at)));m.appendChild(el('p','',r.text));c.appendChild(m)});
+if(t.status!=='chiuso'||adm){
+const row=el('div','rrow'),inp=el('input');inp.placeholder=adm?'Rispondi al ticket…':'Scrivi un messaggio…';inp.maxLength=500;
+const b=el('button','btn',adm?'Rispondi':'Invia');
+b.onclick=()=>{const v=inp.value.trim();if(!v)return;b.disabled=true;
+updateDoc(doc(db,'tickets',t.id),{replies:arrayUnion({from:adm?'admin':'user',text:v,at:Date.now()})}).catch(()=>note('Invio non riuscito.')).then(()=>{b.disabled=false})};
 row.appendChild(inp);row.appendChild(b);
-if(adm){var cb=el('button','btn',t.status==='chiuso'?'Riapri':'Chiudi');cb.onclick=function(){db.doc('tickets/'+t.id).update({status:t.status==='chiuso'?'aperto':'chiuso'}).catch(function(){})};row.appendChild(cb)}
+if(adm){const cb=el('button','btn',t.status==='chiuso'?'Riapri':'Chiudi');cb.onclick=()=>updateDoc(doc(db,'tickets',t.id),{status:t.status==='chiuso'?'aperto':'chiuso'}).catch(()=>{});row.appendChild(cb)}
 c.appendChild(row)}
 return c}
-function fill(box,list,adm,empty){box.replaceChildren();if(!list.length){box.appendChild(el('p','note',empty));return}list.forEach(function(t){box.appendChild(card(t,adm))})}
-function render(){fill($('tmine'),all.filter(function(t){return t.uid===uid}),false,'');if(owner){$('adm').hidden=false;fill($('alist'),all,true,'Nessun ticket ricevuto per ora.')}}
-$('tsend').addEventListener('click',function(){
-var n=$('tn').value.trim(),s=$('ts').value.trim(),m=$('tm2').value.trim();
+function fill(box,list,adm,empty){box.replaceChildren();if(!list.length){if(empty)box.appendChild(el('p','note',empty));return}list.forEach(t=>box.appendChild(card(t,adm)))}
+function render(){
+$('adm').hidden=!admin;
+fill($('tmine'),admin?[]:all,false,'');
+if(admin)fill($('alist'),all,true,'Nessun ticket ricevuto per ora.');
+$('alogin').textContent=admin?'Esci (admin)':'Admin'}
+
+onAuthStateChanged(auth,user=>{
+if(!user){signInAnonymously(auth).catch(()=>off("Accesso non riuscito. Scrivimi su Discord: errorjsx."));return}
+uid=user.uid;admin=!user.isAnonymous&&user.email===ADMIN_EMAIL;
+if(!user.isAnonymous&&!admin){note('Questo account non è autorizzato come admin.');signOut(auth);return}
+if(unsub)unsub();
+const q=admin?collection(db,'tickets'):query(collection(db,'tickets'),where('uid','==',uid));
+unsub=onSnapshot(q,sn=>{all=sn.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>ms(b)-ms(a));render()},()=>note('Impossibile caricare i ticket.'));
+$('tsend').disabled=false;render()});
+
+$('tsend').addEventListener('click',()=>{
+const n=$('tn').value.trim(),s=$('ts').value.trim(),m=$('tm2').value.trim();
 if(!s||!m){note('Compila oggetto e messaggio.');return}
+if(!uid){note('Attendi un secondo e riprova.');return}
 $('tsend').disabled=true;
-db.collection('tickets').add({uid:uid,name:n,subject:s,message:m,status:'aperto',createdAt:Date.now(),replies:[]})
-.then(function(){$('ts').value='';$('tm2').value='';note('Ticket inviato. Qui sotto vedrai la mia risposta.')})
-.catch(function(){note('Invio non riuscito. Scrivimi su Discord: errorjsx.')}).then(function(){$('tsend').disabled=false})});
-(async function(){
-if(typeof claude==='undefined'||!claude.use){off();return}
-try{var u=await claude.use('user'),d=await claude.use('db');if(!u||!d){off();return}uid=await u.id();owner=await u.isOwner();if(!uid){off();return}db=d}catch(e){off();return}
-$('tsend').disabled=false;
-db.collection('tickets').onSnapshot(function(sn){all=sn.docs.map(function(x){var o=x.data();o.id=x.id;return o}).sort(function(a,b){return b.createdAt-a.createdAt});render()},function(){note('Impossibile caricare i ticket.')})
-})();
-})();
+addDoc(collection(db,'tickets'),{uid,name:n,subject:s,message:m,status:'aperto',createdAt:serverTimestamp(),replies:[]})
+.then(()=>{$('ts').value='';$('tm2').value='';note('Ticket inviato. Qui sotto vedrai la mia risposta.')})
+.catch(()=>note('Invio non riuscito. Scrivimi su Discord: errorjsx.')).then(()=>{$('tsend').disabled=false})});
+
+$('alogin').addEventListener('click',e=>{e.preventDefault();
+if(admin){signOut(auth);return}
+signInWithPopup(auth,new GoogleAuthProvider()).catch(()=>note('Accesso admin annullato.'))});
+}
 </script>
 </body>
 </html>
