@@ -153,6 +153,7 @@ footer{border-top:1px solid var(--line);padding:26px 0;color:var(--muted);font-s
 <div><b data-n="4">0</b><small>Anni di esperienza</small></div>
 <div><b data-n="450">0</b><small>Membri in community</small></div>
 <div><b data-n="2">0</b><small>Progetti principali</small></div>
+<div><b id="vis">–</b><small>Visitatori del sito</small></div>
 <div><b data-n="2">0</b><small>Lingue di lavoro</small></div>
 </div>
 <div class="three">
@@ -290,7 +291,7 @@ draw();
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInAnonymously,signInWithPopup,GoogleAuthProvider,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getFirestore,collection,addDoc,doc,updateDoc,arrayUnion,onSnapshot,query,where,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getFirestore,collection,addDoc,doc,updateDoc,arrayUnion,onSnapshot,query,where,serverTimestamp,setDoc,increment} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 /* ===== DA COMPILARE (vedi SETUP.md) ===== */
 const firebaseConfig={apiKey:"AIzaSyA4UElCf-ns6JfYxyFHNTTmZgjsfnyD58A",authDomain:"errorjsx-portfolio.firebaseapp.com",projectId:"errorjsx-portfolio",storageBucket:"errorjsx-portfolio.firebasestorage.app",messagingSenderId:"120971355274",appId:"1:120971355274:web:98cb7b716c757cc017f973"};
@@ -307,7 +308,10 @@ function off(m){note(m||"I ticket non sono ancora attivi. Per ora scrivimi su Di
 if(firebaseConfig.apiKey.indexOf('INCOLLA')===0){off()}
 else{
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
-let uid=null,admin=false,all=[],unsub=null;
+let uid=null,admin=false,all=[],unsub=null,vs=false;
+function startVisits(){if(vs)return;vs=true;const r=doc(db,'stats','visits');
+try{if(!localStorage.getItem('vc')){localStorage.setItem('vc','1');setDoc(r,{count:increment(1)},{merge:true}).catch(()=>{})}}catch(e){}
+onSnapshot(r,s=>{$('vis').textContent=(s.exists()?s.data().count:0).toLocaleString('it-IT')},()=>{$('vis').textContent='—'})}
 
 function card(t,adm){
 const c=el('div','tk'),h=el('div','tkh');
@@ -332,7 +336,7 @@ $('alogin').textContent=admin?'Esci (admin)':'Admin'}
 
 onAuthStateChanged(auth,user=>{
 if(!user){signInAnonymously(auth).catch(()=>off("Accesso non riuscito. Scrivimi su Discord: errorjsx."));return}
-uid=user.uid;admin=!user.isAnonymous&&user.email===ADMIN_EMAIL;
+uid=user.uid;startVisits();admin=!user.isAnonymous&&user.email===ADMIN_EMAIL;
 if(!user.isAnonymous&&!admin){note('Questo account non è autorizzato come admin.');signOut(auth);return}
 if(unsub)unsub();
 const q=admin?collection(db,'tickets'):query(collection(db,'tickets'),where('uid','==',uid));
